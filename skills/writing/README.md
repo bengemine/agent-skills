@@ -6,7 +6,7 @@ Skills for writing messages and explaining things in plain English.
 
 Only you can start these, by typing the name (`/grounded` in Claude Code, `$grounded` in Codex).
 
-- **[grounded](./grounded/SKILL.md)**: Explain something at full depth in very simple English, built up from the basics a newcomer needs.
+- **[grounded](./grounded/SKILL.md)**: Explain something at full depth in very simple English with the real technical names, built up from the basics a newcomer needs.
 - **[simple](./simple/SKILL.md)**: Rewrite the last reply in short, plain English.
 
 ## Model-invoked

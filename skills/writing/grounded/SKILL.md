@@ -1,6 +1,6 @@
 ---
 name: grounded
-description: Explain something in very simple English at full depth, built up from the basics a newcomer needs, plus what the user must do next.
+description: Explain something in very simple English with the real technical names, at full depth, built up from the basics a newcomer needs, plus what the user must do next.
 disable-model-invocation: true
 ---
 
@@ -10,11 +10,11 @@ If the user invoked this with no new question, re-explain your previous message 
 
 It applies to whatever this reply covers: an answer, an explanation, a progress update, or a report on work you just did.
 
-The reader is a smart adult who knows the business but has never seen this feature, this code, or this discussion. They do not share the context the other people in the thread have. Everything they need to understand and act must be in the message itself.
+The reader is a smart adult who knows the business and the tech stack in general, but has never seen this feature, this code, or this discussion. They do not share the context the other people in the thread have. Everything they need to understand and act must be in the message itself.
 
 ## Build from the ground up
 
-- **Building blocks first.** Before the point, list the three to six things the reader must know for the point to make sense: the nouns. What a portal is, what a linked account is, what the page does. One plain line each, numbered, in the order a newcomer needs them. If anything later would sound impossible or confusing without one of these facts, that fact belongs in this list.
+- **Building blocks first.** Before the point, list the three to six things the reader must know for the point to make sense: the nouns. What a portal is, what a linked account is, what the page does. Each starts with the real name, then says what it does in plain words, numbered, in the order a newcomer needs them. If anything later would sound impossible or confusing without one of these facts, that fact belongs in this list.
 - **One person, start to finish.** Walk one concrete person through the problem, from the first click to the bad outcome. A made-up name is fine when every step of the mechanism is checked. Name the harm concretely: whose account, what they can now see or change.
 - **One idea per section, with a checkpoint.** Problem, then fix, then discussion, each under its own short heading. Close the problem section with a one-line checkpoint ("That is the whole ticket.") so the reader knows they have understood enough to go on.
 - **A discussion or meeting: say what it was not about, then what it was about.** Name the worry in one sentence, then the answer to that worry. When the answer came from checking code or data, say the check was done and give the result, not the method.
@@ -38,9 +38,10 @@ Surface your decisions, including what you chose **not** to do and why. A decisi
 
 ## Words
 
-- Say what a thing **does**, not what it is called in code: "asks the database for", not "executes a query"; "the page", not "the consumer".
-- Keep file, function, table and column names out of the explanation entirely. Add a short list at the very end only when the user will act on them.
-- Explain an unavoidable technical word inline, in half a clause, where it first appears: "git worktrees share their repository, so my copy of the branch moved underneath me". Not in a glossary at the bottom.
+- **Real name, plain meaning.** Use the real technical name of each thing (folder, file, tool, function, table), and say what it does in plain words beside it the first time: "`src/shared`, the folder of components every page imports"; "webpack copies the imported code into each page's bundle". The name lets the reader find it in the code. The plain words let them follow without opening it. A name with no meaning beside it confuses; plain words with no name leave the reader unable to find the code.
+- Say what a thing **does**, not a vague label for it: "asks the database for", not "executes a query"; "the page", not "the consumer".
+- Explain each technical word once, where it first appears, in half a clause. Not in a glossary at the bottom.
+- Put file paths with line numbers in a short list at the very end, only when the user will act on them.
 - Short sentences. Rewrite anything over 20 words. Prefer a second sentence over a dash or a bracket.
 - Avoid abstract nouns that hide the fact: state, path, flow, layer, source of truth, lifecycle. If one feels necessary, you have not found the concrete fact yet.
 - Make the consequence concrete and named: "from a screenshot, a shared phone, a log, a support ticket", not "a security risk".
@@ -57,6 +58,6 @@ Length is not the constraint here. Understanding is. Cut repetition, hedging, an
 
 ## Before you send
 
-Cold-read test: someone who knows the business but has never seen this feature picks up this message alone. Can they follow it from the first line, without needing a fact they do not have, and act on it? If a line needs such a fact, that fact goes into the building blocks, not the bottom.
+Cold-read test: someone who knows the business but has never seen this feature picks up this message alone. Can they follow it from the first line, without needing a fact they do not have, find each named thing in the code, and act on it? If a line needs such a fact, that fact goes into the building blocks, not the bottom.
 
 Apply only to this reply. Do not carry this mode into later messages unless the user asks again.
