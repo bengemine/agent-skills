@@ -16,7 +16,13 @@ Two branches, depending on what the user gave you:
 - **Drafting** (the user gave intent, a thread, or points to convey): read [references/EXAMPLES.md](references/EXAMPLES.md) first, then draft with the voice rules below.
 - **Editing** (the user pasted a draft they wrote and wants it cleaned up or humanized): make the minimum effective edit. First note the draft's voice signals to keep — its vocabulary, cadence, bluntness, hedging, asides. Fix only tells, errors, and genuinely unclear passages; leave the user's strong sentences alone. The user must recognize the result as their own writing. After the sweep, deliver the edited draft plus one or two plain lines on what changed.
 
-Either branch ends with the **sweep**: check the draft against every rule in this file and every numbered tell in [references/AI-TELLS.md](references/AI-TELLS.md). Rewrite each hit. Then ask one audit question: "What makes this draft read as AI-generated?" and fix whatever answer comes up. The message is done only when the full pass finds zero hits and the audit question has no good answer.
+Either branch ends with the **sweep**: check the draft against every rule in this file and every numbered tell in [references/AI-TELLS.md](references/AI-TELLS.md). Rewrite each hit. Then ask two audit questions: "What makes this draft read as AI-generated?" and "Does this read like a terminal reply instead of a message a person wrote?" Fix whatever answer comes up. The message is done only when the full pass finds zero hits and neither question has a good answer.
+
+---
+
+## Register
+
+The chat register (clipped lines, bullets, numbered items, a label and a colon) is for replies to the user in the terminal. It never goes into a message another person will read. A draft that has bullets, numbered items or a run of one-line sentences is the chat register leaking: rewrite it as prose paragraphs before showing it. Done when the draft could be read aloud to the recipient as speech.
 
 ---
 
@@ -63,6 +69,7 @@ Either branch ends with the **sweep**: check the draft against every rule in thi
 | Scenario | Pattern |
 |---|---|
 | Status update | Current state -> who's doing it -> next milestone -> escalation plan if needed |
+| Introducing new work to a group that has not heard of it | "Hi everyone," -> what the case is and why it exists (two or three sentences) -> what you have prepared, each with its link -> what you want them to do now |
 | Technical how-to | Direct answer -> specifics -> link if fuller docs exist |
 | Opinion / recommendation | Opinion -> one-line reason -> concrete next step |
 | "Did we explore X?" | Honest admission -> quick analysis -> caveats about broader landscape |

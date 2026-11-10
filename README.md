@@ -20,6 +20,7 @@ There are two kinds of skill here:
 | Writing | [grounded](skills/writing/grounded/SKILL.md) | User | Explains something at full depth in very simple English with the real technical names, starting from the basics. |
 | Writing | [simple](skills/writing/simple/SKILL.md) | User | Rewrites the last reply in short, plain English. |
 | Automation | [teams-hands-free](skills/automation/teams-hands-free/SKILL.md) | Model | Reads and sends Microsoft Teams chats and files from the terminal, on a personal or work account. Asks before every send. |
+| Automation | [wispr-live](skills/automation/wispr-live/SKILL.md) | User | Follows a Wispr Flow meeting while it runs and watches the shared Teams screen. On request, answers the meeting's questions in a chat from your cases, or joins a Teams call. |
 
 ## Install
 

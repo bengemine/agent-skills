@@ -19,6 +19,7 @@ named from messages the other person posted, there or in any other chat.
   teams_chats.py send <chat-id> <text>
   teams_chats.py send-file <chat-id> <path> [--text <text>]
   teams_chats.py edit <chat-id> <message-id> <text>
+  teams_chats.py delete <chat-id> <message-id>
   teams_chats.py last                   the last chat sent to, on either account
   teams_chats.py index                  builds or refreshes the people index from every chat (slow)
   teams_chats.py new-test-chat          makes a "test conv" group with only the user in it; prints its id
@@ -493,8 +494,26 @@ def edit(chat_id, message_id, text):
     "messagetype": "RichText/Html",
     "contenttype": "text",
   }
+  # A PUT without properties drops the file card, so carry the old one over.
+  page = msgapi(f"/users/ME/conversations/{encoded}/messages?pageSize=200&view=msnp24Equivalent")
+  old = next((m for m in page.get("messages", []) if m.get("id") == str(message_id)), None)
+  if old and old.get("properties", {}).get("files"):
+    body["properties"] = {"files": old["properties"]["files"]}
   msgapi(f"/users/ME/conversations/{encoded}/messages/{message_id}", body, method="PUT")
   print(json.dumps({"id": message_id, "chat_id": chat_id, "content": text}))
+
+
+def delete(chat_id, message_id):
+  """Deletes a message the user sent, as the Teams app does: it stays as "This message has been deleted"."""
+  if not readable(chat_id):
+    sys.exit("Deleting in this chat is not supported.")
+  encoded = urllib.parse.quote(chat_id, safe="")
+  headers = chat_headers()
+  status, data = http(chat_url(f"/users/ME/conversations/{encoded}/messages/{message_id}"),
+                      headers=headers, method="DELETE")
+  if status >= 400:
+    sys.exit(f"Teams call failed: HTTP {status} {json.dumps(data)}")
+  print(json.dumps({"deleted": message_id, "chat_id": chat_id}))
 
 
 def send(chat_id, text):
@@ -608,6 +627,8 @@ if __name__ == "__main__":
     print(json.dumps(messages(args[0], limit)))
   elif cmd == ["edit"] and len(args) == 3:
     edit(*args)
+  elif cmd == ["delete"] and len(args) == 2:
+    delete(*args)
   elif cmd == ["send"] and len(args) == 2:
     send(args[0], args[1])
     remember(args[0])

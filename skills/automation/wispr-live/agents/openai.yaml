@@ -1,0 +1,3 @@
+interface:
+  display_name: "Wispr Live"
+  short_description: "Follow a Wispr Flow meeting while it runs, and answer its questions in a chat when asked"

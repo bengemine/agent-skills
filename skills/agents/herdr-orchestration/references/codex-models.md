@@ -7,10 +7,11 @@ Set per launch with `-c` overrides; never mutate the global `~/.codex/config.tom
 | Name | Model id | Use for | Typical effort |
 |---|---|---|---|
 | **Sol** | `gpt-6-sol` | Flagship. Ambiguous, consequential, premium work. | **medium** |
-| **Terra** | `gpt-5.6-terra` | Everyday reasoning, better cost/speed (~GPT-5.5). | **high–xhigh** |
 | **Luna** | `gpt-5.6-luna` | Fastest, cheapest. Clear, repeatable, high-volume. | **high** |
 
-**Reasoning effort** (`-c model_reasoning_effort=`) — all three models support all four levels: **low < medium < high < xhigh** ("Extra High"). Higher = deeper, slower, more usage. Don't default blindly — **reason about the task and pick**: `low` mechanical, `medium` standard, `high` tricky/wide, `xhigh` hardest or most ambiguous. Typical effort above is the starting point, not a rule.
+There is no current Terra model; use Luna or Sol.
+
+**Reasoning effort** (`-c model_reasoning_effort=`) — both models support all four levels: **low < medium < high < xhigh** ("Extra High"). Higher = deeper, slower, more usage. Don't default blindly — **reason about the task and pick**: `low` mechanical, `medium` standard, `high` tricky/wide, `xhigh` hardest or most ambiguous. Typical effort above is the starting point, not a rule.
 
 **Service tier** (`-c service_tier=`) — the usage-cost lever. `fast` (Codex Fast mode) = the **priority** lane, ~**2× usage**; use only when the user wants speed and accepts the cost. `default` = standard lane. `flex`/`batch` = cheaper, but `gpt-6-sol` rejects `flex` with a 400 (`Unsupported service_tier: flex`) — use `service_tier=default` for Sol.
 
