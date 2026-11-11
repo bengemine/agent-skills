@@ -1,0 +1,3 @@
+interface:
+  display_name: "Meeting Live"
+  short_description: "Transcribe a live Teams call on this PC, with speakers named by voice"
