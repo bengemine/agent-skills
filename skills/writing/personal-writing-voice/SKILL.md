@@ -9,6 +9,8 @@ Apply this skill whenever writing outbound messages on the user's behalf. The go
 
 Scope: any prose a human recipient will read as coming from the user. Nothing that stays inside the tooling (code, commits, PRs, docs, prompts).
 
+**Concise beats complete.** People do not read long messages. Cut every sentence the reader does not need to act or understand. Keep every instruction, ask, and needed fact (names, numbers, dates, links). If a draft could be shorter or more complete, make it shorter.
+
 ## Process
 
 Two branches, depending on what the user gave you:
@@ -16,7 +18,7 @@ Two branches, depending on what the user gave you:
 - **Drafting** (the user gave intent, a thread, or points to convey): read [references/EXAMPLES.md](references/EXAMPLES.md) first, then draft with the voice rules below.
 - **Editing** (the user pasted a draft they wrote and wants it cleaned up or humanized): make the minimum effective edit. First note the draft's voice signals to keep — its vocabulary, cadence, bluntness, hedging, asides. Fix only tells, errors, and genuinely unclear passages; leave the user's strong sentences alone. The user must recognize the result as their own writing. After the sweep, deliver the edited draft plus one or two plain lines on what changed.
 
-Either branch ends with the **sweep**: check the draft against every rule in this file and every numbered tell in [references/AI-TELLS.md](references/AI-TELLS.md). Rewrite each hit. Then ask two audit questions: "What makes this draft read as AI-generated?" and "Does this read like a terminal reply instead of a message a person wrote?" Fix whatever answer comes up. The message is done only when the full pass finds zero hits and neither question has a good answer.
+Either branch ends with the **sweep**: check the draft against every rule in this file and every numbered tell in [references/AI-TELLS.md](references/AI-TELLS.md). Rewrite each hit. Then ask three audit questions: "What makes this draft read as AI-generated?", "Does this read like a terminal reply instead of a message a person wrote?", and "Can any sentence go without losing an instruction or a needed fact?" Fix whatever answer comes up; for the last one, cut the sentence. The message is done only when the full pass finds zero hits and no question has a good answer.
 
 ---
 
