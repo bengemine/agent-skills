@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Private work layer for personal-writing-voice; never publish
+skills/writing/personal-writing-voice/references/WORK.md
