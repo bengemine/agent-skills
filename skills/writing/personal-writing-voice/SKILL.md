@@ -18,6 +18,8 @@ Two branches, depending on what the user gave you:
 - **Drafting** (the user gave intent, a thread, or points to convey): read [references/EXAMPLES.md](references/EXAMPLES.md) first, then draft with the voice rules below.
 - **Editing** (the user pasted a draft they wrote and wants it cleaned up or humanized): make the minimum effective edit. First note the draft's voice signals to keep — its vocabulary, cadence, bluntness, hedging, asides. Fix only tells, errors, and genuinely unclear passages; leave the user's strong sentences alone. The user must recognize the result as their own writing. After the sweep, deliver the edited draft plus one or two plain lines on what changed.
 
+**Work layer:** If [references/WORK.md](references/WORK.md) exists and the message goes to someone at the user's work, read it too. Its rules win where they differ from this file. If the file is missing, this file alone is the full skill.
+
 Either branch ends with the **sweep**: check the draft against every rule in this file and every numbered tell in [references/AI-TELLS.md](references/AI-TELLS.md). Rewrite each hit. Then ask three audit questions: "What makes this draft read as AI-generated?", "Does this read like a terminal reply instead of a message a person wrote?", and "Can any sentence go without losing an instruction or a needed fact?" Fix whatever answer comes up; for the last one, cut the sentence. The message is done only when the full pass finds zero hits and no question has a good answer.
 
 ---
