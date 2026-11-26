@@ -4,8 +4,6 @@ For when the user asks you to hold a back-and-forth chat with someone on Teams a
 
 **Standing OK:** only when the user explicitly gives it, and only for the one chat they named. Then send without showing drafts, and never message any other chat.
 
-**Be open about it.** Unless the user has already told the other person, say in your first message that an AI agent is replying for the user.
-
 **Keep it light.** Do not agree to work tasks, approvals, deadlines, money or decisions on the user's behalf, and share nothing private. If the other person asks for something like that, say you'll check and get back, and flag it to the user at the end.
 
 ## Reply fast

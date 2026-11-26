@@ -9,11 +9,11 @@ Acts as the user on Microsoft Teams, on one of two accounts: **personal** (teams
 
 > **Warning: unofficial, use at your own risk.** This skill calls Microsoft's private Teams and OneDrive endpoints and signs in as Microsoft's own Teams apps. Microsoft does not document or support this. It may break at any time, and it may conflict with Microsoft's terms of use. Use it only with your own accounts. On a work account, the organization's IT rules also apply. Tell the user this once before the first sign-in on each account.
 
-Everything runs through one script, Python stdlib only: `${SKILL_DIR}/scripts/teams_chats.py` (below, `teams_chats.py`; `SKILL_DIR` is the folder holding this file). Nothing personal lives in this folder. The settings used below (`draft_with`, `phrasings`, `test_chat`, `work.name`) are in `~/.config/teams-hands-free/config.json`. [references/setup.md](references/setup.md) lists every per-user file and how each is made.
+Everything runs through one Python script, `${SKILL_DIR}/scripts/teams_chats.py` (below, `teams_chats.py`; `SKILL_DIR` is the folder holding this file). Nothing personal lives in this folder. The settings used below (`draft_with`, `phrasings`, `test_chat`, `work.name`) are in `~/.config/teams-hands-free/config.json`. [references/setup.md](references/setup.md) lists every per-user file and how each is made.
 
 **First use, or a new account:** if `config.json` is missing, a command says a setting is missing, the account has no people index file, or the user adds an account, then follow [references/setup.md](references/setup.md) for that account first.
 
-**Reads are free. Every send waits for the user's OK.** A message they dictate word for word is already OK'd, unless you chose its account yourself (rules 2 and 4 below). Anything you write for them: draft it the way `draft_with` in their settings says, starting from their usual wording in `phrasings` when the situation matches (a common way they say it, not a fixed template), then show the account, recipient, exact text and any file, and wait. When they correct a draft to their usual wording for a recurring situation, offer to add it to `phrasings`. One OK covers one message.
+**Reads are free. Every send waits for the user's OK, always.** The word "send" alone is not an OK, and neither is dictating the words. Show the account, recipient, exact text and any file first. The one exception: the user says in the same request to send it without asking for approval (for example "send it off without asking me"). Then send at once and show the sent text. Anything you write for them: draft it the way `draft_with` in their settings says, starting from their usual wording in `phrasings` when the situation matches (a common way they say it, not a fixed template), then show the account, recipient, exact text and any file, and wait. When they correct a draft to their usual wording for a recurring situation, offer to add it to `phrasings`. One OK covers one message.
 
 ## 1. Account
 
@@ -30,7 +30,9 @@ Done when you know the account for this one message.
 
 Run `teams_chats.py status` on the chosen account. Done when it prints `"signed_in": true`. It renews the session on its own from the stored refresh token.
 
-If it says to sign in: run `teams_chats.py login` in the background. Its first output line has `open` (a link), `code` and `account`; give the user the link and code and ask them to approve while signed in as that account. The command finishes by itself once they approve and prints `signed in`.
+If it says to sign in:
+- **Work account:** run `teams_chats.py --work login` in the background. Its first output line has `open` (a link), `code` and `account`. Give the user the link and code and ask them to approve while signed in as that account. The command finishes by itself and prints `signed in`.
+- **Personal account:** first run `teams_chats.py renew`. While the kept browser profile is still signed in to Microsoft, it signs in again silently and prints `signed in` or `"signed_in": true`. Only if it prints `needs_login`, run `teams_chats.py login-browser`: one Chrome window opens at the Microsoft page. Ask the user to sign in as the configured email and click **Yes** on "Stay signed in". It captures the code itself and prints `signed in`. If the browser cannot run, then use `teams_chats.py login`; its output says what to do.
 
 ## 3. Find the chat
 
@@ -38,19 +40,26 @@ If it says to sign in: run `teams_chats.py login` in the background. Its first o
 
 - Several matches → take the top one only when it is clearly the person or group named and the rest are other people or older chats; otherwise ask.
 - If the result carries a `note` about unnamed chats, or the user says someone is missing, then rebuild the people index (see [references/setup.md](references/setup.md)) and `find` again. If they are still unnamed, then tell the user; don't guess another chat.
-- Someone with no known name shows by the readable part of their id (`midhun.mohan_7`), with `name_from_id: true`. If you pick one, then tell the user it was matched by id.
+- Someone with no known name shows by the readable part of their id (`jane.doe_7`), with `name_from_id: true`. If you pick one, then tell the user it was matched by id.
 - "Unknown User" chats are out of scope.
 
 ## 4. Read or send
 
 - Read: `teams_chats.py history <chat-id> --limit <n>`. Each message has `from` (sender id); the user's own sent through this script have an empty `author`. A message with attachments has `files` (name, link).
-- Send: `teams_chats.py send <chat-id> "<text>"`, then read the last two messages back to confirm it landed. Newlines become line breaks, URLs become clickable links, and `**text**` becomes bold. Bold is for the one line the reader must not miss (a caution, a deadline), never decoration. No other formatting.
+- Send: `teams_chats.py send <chat-id> "<text>"`, then read the last two messages back to confirm it landed. Newlines become line breaks, URLs become clickable links, and `**text**` becomes bold. Bold is for the one line the reader must not miss (a caution, a deadline), never decoration. No other formatting. `@[Full Name]` becomes a real mention that shows only the first name; the full name must match the people index exactly, or nothing is sent. Whenever a message names someone, tag them there: `@[Jane Doe] can you check this?`. In a group, `@[Everyone]` is the Everyone mention that notifies every member; use it wherever the message addresses the whole group (`Hi @[Everyone],`), never plain "everyone".
 - Edit: `teams_chats.py edit <chat-id> <message-id> "<text>"` replaces the text of a message the user already sent (the `id` the send printed, or the message id from `history`). Teams marks it Edited; a file card on it stays. Use it to fix or add to a sent message instead of posting it again.
 - Delete: `teams_chats.py delete <chat-id> <message-id>` deletes a message the user sent (only their own). Teams shows "This message has been deleted"; in `history` it stays with empty text.
+- New group: `teams_chats.py new-group "<name>" <member-id>...` makes a named group chat with the user as admin. Member ids are the `8:...` ids from the people index (`~/.local/share/teams-hands-free/people.json`, `names`). The group is a real chat from the moment it exists, so confirm the name and member list with the user first.
 - Send a file: `teams_chats.py send-file <chat-id> <path> [--text "<text>"]`, confirmed the same way. Any file type up to 100 MB; it shows as a file card, images too. Like the Teams app, it stores the file in the user's OneDrive (`Microsoft Teams Chat Files`; deleting the message leaves it there) and links it view-only. On personal, anyone who has the link can open and download it without signing in. On work, only the chat's members can, signed in; someone added to the chat later cannot.
 - Test: to try anything new or changed (a script fix, a new message format, an edit), use the `test_chat` from settings (`work.test_chat` on the work account), never a real person's or team's chat. Test messages there need no OK. Test the text only; files go to the real chat once the text is approved.
 
+## 5. Who is in a meeting
+
+To get the real name of everyone in the open Teams desktop meeting, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w ${SKILL_DIR}/scripts/meeting_roster.ps1)"`. It opens the People panel for a few seconds, prints one name per line and closes the panel. Done when it prints names, or `NO_MEETING` when no meeting window is open. Before you name anyone from a meeting transcript, match the heard name to this list; if it matches nobody, then don't use that name.
+
 To hold a live back-and-forth conversation with someone (keep replying until they wrap up), read [references/live-conversation.md](references/live-conversation.md) first.
+
+Only when the user asks you to watch Teams or certain chats for new messages, read [references/watch.md](references/watch.md) first.
 
 ## Limits
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sign in to, find, read and send to the user's Teams chats. Python stdlib only.
+"""Sign in to, find, read and send to the user's Teams chats. Python stdlib; the personal browser sign-in also uses Node, Playwright and Chrome.
 
 Each command runs on the personal account (teams.live.com), or on the work account
 (an organization account) when --work is anywhere in the command.
@@ -12,24 +12,32 @@ Groups are found live by name. 1:1 chats have no name in Teams' chat list, so a
 people list (name -> 1:1 chat) is kept and fills itself: a chat it has not seen is
 named from messages the other person posted, there or in any other chat.
 
-  teams_chats.py login                  device-code sign-in (run in background; prints a link and code)
+  teams_chats.py login                  personal fallback when the browser cannot run: prints a sign-in link; then `login \"<URL of the authv2?code= request>\"` finishes it
+                                        work: device-code sign-in (run in background; prints a link and code)
+  teams_chats.py login-browser          personal: opens a sign-in window in the kept profile, then finishes by itself
+  teams_chats.py renew                  personal: keeps the sign-in alive from cron; silent while the browser profile's session is alive
   teams_chats.py status                 signed in? renews the session token if it is close to expiry
   teams_chats.py find <name>            groups and people; newest first
   teams_chats.py history <chat-id> [--limit N]
   teams_chats.py send <chat-id> <text>
   teams_chats.py send-file <chat-id> <path> [--text <text>]
+  teams_chats.py new-group <name> <member-id>...   named group chat; ids are the 8:... form from the people index
   teams_chats.py edit <chat-id> <message-id> <text>
   teams_chats.py delete <chat-id> <message-id>
   teams_chats.py last                   the last chat sent to, on either account
   teams_chats.py index                  builds or refreshes the people index from every chat (slow)
   teams_chats.py new-test-chat          makes a "test conv" group with only the user in it; prints its id
+  teams_chats.py watch [chat-id...] [--every N]   prints one line per new message from others; never sends
 """
+import hashlib
 import html
 import json
 import os
 import base64
 import random
 import re
+import shutil
+import subprocess
 import sys
 import time
 import urllib.error
@@ -49,6 +57,8 @@ PEOPLE = DATA / f"{PREFIX}people.json"
 LAST_SEND = DATA / "last-send.json"
 CREDS = Path.home() / f".config/teams-hands-free/{PREFIX}credentials.json"
 CONFIG = Path.home() / ".config/teams-hands-free/config.json"
+PENDING_LOGIN = Path.home() / f".config/teams-hands-free/{PREFIX}pending-login.json"
+LOGIN_REDIRECT = "https://teams.live.com/v2/authv2"  # the Teams web app's own sign-in return address; Microsoft sends the sign-in code there
 MSGAPI = "https://msgapi.teams.live.com/v1"  # the work account's server comes with its session token
 READABLE_SUFFIXES = ("@thread.v2", "@thread.skype", "@p2p.thread.skype", "@unq.gbl.spaces")
 ONE_ON_ONE = ("19:uni01_",)
@@ -63,13 +73,23 @@ if WORK:
   TEAMS_SCOPE = SKYPE_SCOPE = "https://api.spaces.skype.com/.default openid profile offline_access"
   AUTHZ = "https://teams.microsoft.com/api/authsvc/v1.0/authz"
 else:
-  CLIENT_ID = "5e3ce6c0-2b1f-4285-8d4b-75ee78787346"  # Microsoft's Teams web app
+  CLIENT_ID = "4b3e8f46-56d3-427f-b1e2-d239b2ea6bca"  # Microsoft's Teams web app (the ID the browser sign-in actually uses)
   LOGIN = "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/oauth2/v2.0"
   TEAMS_SCOPE = "service::api.fl.teams.microsoft.com::MBI_SSL openid profile offline_access"
   SKYPE_SCOPE = "service::api.fl.spaces.skype.com::MBI_SSL openid profile offline_access"
   AUTHZ = "https://teams.live.com/api/auth/v1.0/authz/consumer"
 RENEW_BEFORE = 300
 SIGN_IN = f"Run: teams_chats.py{' --work' if WORK else ''} login"
+
+# The personal account signs in through the Teams web app, and Microsoft gives a browser-app
+# (SPA) refresh token a fixed 24 hours that using it does not extend. So once a day the same
+# top-level sign-in page is opened in a kept browser profile; while that profile's Microsoft
+# session cookie is alive it returns a new code on its own, with no password.
+AUTH_MAX_AGE = 20 * 3600  # re-authorize a little before the 24-hour refresh token dies
+PROFILE = DATA / "chrome-profile"
+BROWSER_LOGIN = Path(__file__).with_name("browser_login.cjs")
+RENEW_TIMEOUT = 60
+SIGN_IN_BROWSER = f"Run: teams_chats.py{' --work' if WORK else ''} login-browser"
 
 # Files go where the Teams app puts them: the sender's OneDrive, through its consumer API
 # ("Vroom"), with the scope and auth scheme the Teams web app's own config names. The work
@@ -133,8 +153,10 @@ def save_creds(creds):
 
 
 def redeem(refresh_token, scope):
+  # The personal account's client is a browser app: Microsoft only redeems its tokens when the call names the browser origin.
+  headers = None if WORK else {"Origin": "https://teams.live.com"}
   return http(f"{LOGIN}/token", {"client_id": CLIENT_ID, "grant_type": "refresh_token",
-                                 "refresh_token": refresh_token, "scope": scope}, form=True)
+                                 "refresh_token": refresh_token, "scope": scope}, headers=headers, form=True)
 
 
 def mint(refresh_token):
@@ -151,6 +173,13 @@ def mint(refresh_token):
     sys.exit(f"Could not get a Teams session token (HTTP {status}). {SIGN_IN}")
   creds = {"refresh_token": body.get("refresh_token") or refresh_token,
            "skype_token": token, "expires_at": int(time.time()) + int(ttl or 21600)}
+  if CREDS.exists():
+    try:
+      old = json.loads(CREDS.read_text())
+    except ValueError:
+      old = {}
+    if old.get("auth_at"):
+      creds["auth_at"] = old["auth_at"]
   if WORK:
     creds["msgapi"] = authz["regionGtms"]["chatService"] + "/v1"
   save_creds(creds)
@@ -184,7 +213,56 @@ def my_id():
   return "8:" + json.loads(base64.urlsafe_b64decode(claims))["skypeid"]
 
 
-def login():
+def begin_login():
+  """Writes a PKCE sign-in request to PENDING_LOGIN and returns its address."""
+  verifier = base64.urlsafe_b64encode(os.urandom(48)).rstrip(b"=").decode()
+  challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+  state = base64.urlsafe_b64encode(os.urandom(12)).rstrip(b"=").decode()
+  PENDING_LOGIN.parent.mkdir(parents=True, exist_ok=True)
+  os.chmod(PENDING_LOGIN.parent, 0o700)
+  PENDING_LOGIN.write_text(json.dumps({"verifier": verifier, "state": state}))
+  os.chmod(PENDING_LOGIN, 0o600)
+  return f"{LOGIN}/authorize?" + urllib.parse.urlencode({
+    "client_id": CLIENT_ID, "response_type": "code", "redirect_uri": LOGIN_REDIRECT, "scope": TEAMS_SCOPE,
+    "response_mode": "query", "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
+    "login_hint": setting("email")})
+
+
+def login(landed=None):
+  """Personal: the browser sign-in the Teams web app itself uses. Since Nov 2026 Microsoft refuses a
+  personal account's approval of a device code for this client, so the user signs in on a normal
+  Microsoft page and pastes back the address the browser lands on. Work: device code still works."""
+  if WORK:
+    return device_login()
+  if landed is None:
+    print(json.dumps({"open": begin_login(), "account": setting("email"),
+                      "then": "sign in with DevTools open on the Network tab (Preserve log on), copy the URL of the request starting authv2?code=, then run: teams_chats.py login \"<that URL>\""}))
+    return
+  if not PENDING_LOGIN.exists():
+    sys.exit("No sign-in is waiting. Run: teams_chats.py login")
+  pending = json.loads(PENDING_LOGIN.read_text())
+  parsed = urllib.parse.urlparse(landed.strip())
+  params = dict(urllib.parse.parse_qsl(parsed.query))
+  params.update(dict(urllib.parse.parse_qsl(parsed.fragment)))
+  if params.get("error"):
+    sys.exit(f"Sign-in failed: {params['error']}: {params.get('error_description', '')}")
+  if "code" not in params:
+    sys.exit("That address has no sign-in code. Paste the full address the browser landed on after signing in.")
+  if params.get("state") != pending["state"]:
+    sys.exit("That address belongs to an older sign-in attempt. Run: teams_chats.py login")
+  status, body = http(f"{LOGIN}/token", {
+    "client_id": CLIENT_ID, "grant_type": "authorization_code", "code": params["code"], "redirect_uri": LOGIN_REDIRECT,
+    "code_verifier": pending["verifier"], "scope": TEAMS_SCOPE}, headers={"Origin": "https://teams.live.com"}, form=True)
+  if status != 200:
+    sys.exit(f"Sign-in failed: {body.get('error_description', body.get('message', status))}")
+  PENDING_LOGIN.unlink()
+  save_creds({"refresh_token": body["refresh_token"], "skype_token": "", "expires_at": 0,
+              "auth_at": int(time.time())})  # keep the sign-in even if the next step fails
+  mint(body["refresh_token"])
+  print("signed in")
+
+
+def device_login():
   status, code = http(f"{LOGIN}/devicecode", {"client_id": CLIENT_ID, "scope": TEAMS_SCOPE}, form=True)
   if status != 200:
     sys.exit(f"Device code request failed: {code.get('error_description', status)}")
@@ -197,6 +275,8 @@ def login():
     status, body = http(f"{LOGIN}/token", {"client_id": CLIENT_ID, "device_code": code["device_code"],
                                            "grant_type": "urn:ietf:params:oauth:grant-type:device_code"}, form=True)
     if status == 200:
+      save_creds({"refresh_token": body["refresh_token"], "skype_token": "", "expires_at": 0,
+                  "auth_at": int(time.time())})
       mint(body["refresh_token"])
       print("signed in")
       return
@@ -208,6 +288,70 @@ def login():
     elif error != "authorization_pending":
       sys.exit(f"Sign-in failed: {error or status}")
   sys.exit("Sign-in code expired before approval.")
+
+
+def find_node():
+  node = shutil.which("node")
+  if node:
+    return node
+  # cron runs with a bare PATH, and nvm keeps node outside it.
+  versions = sorted((Path.home() / ".nvm/versions/node").glob("*/bin/node"), reverse=True)
+  return str(versions[0]) if versions else None
+
+
+def browser_authorize(url, timeout, headed=False):
+  """Opens url in the kept browser profile and returns the address carrying ?code=; while the
+  profile's Microsoft session is alive it lands there without asking for a password."""
+  node = find_node()
+  if not node:
+    return {"error": "node not found"}
+  env = dict(os.environ, NODE_PATH=str(Path(node).parent.parent / "lib/node_modules"))
+  command = [node, str(BROWSER_LOGIN), url, str(PROFILE), str(timeout),
+             "headed" if headed else "headless", setting("email")]
+  try:
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout + 60, env=env)
+  except subprocess.TimeoutExpired:
+    return {"error": "browser timed out"}
+  for line in reversed(result.stdout.splitlines()):
+    try:
+      return json.loads(line)
+    except ValueError:
+      continue
+  return {"error": (result.stderr or result.stdout or "browser produced no result").strip()[:300]}
+
+
+def browser_login():
+  """One interactive sign-in in the kept profile; after this, renew works on its own."""
+  if WORK:
+    return device_login()
+  outcome = browser_authorize(begin_login(), 600, headed=True)
+  if outcome.get("url") and "code=" in outcome["url"]:
+    return login(outcome["url"])
+  sys.exit(f"Sign-in did not finish in the browser window ({outcome.get('error') or outcome.get('url')}).")
+
+
+def renew():
+  """Mints a fresh 24-hour personal sign-in. Called from cron; silent while the browser profile's
+  Microsoft session is still alive."""
+  if WORK:
+    sys.exit("The work sign-in lasts 90 days. Nothing to renew.")
+  try:
+    creds = json.loads(CREDS.read_text())
+  except (OSError, ValueError):
+    creds = {}
+  if creds.get("refresh_token") and time.time() - (creds.get("auth_at") or 0) < AUTH_MAX_AGE:
+    try:
+      show_status()
+      return
+    except SystemExit:
+      print("The stored sign-in stopped renewing; opening the browser for a new one.", file=sys.stderr)
+  outcome = browser_authorize(begin_login(), RENEW_TIMEOUT)
+  if outcome.get("url") and "code=" in outcome["url"]:
+    return login(outcome["url"])
+  if outcome.get("needs_login"):
+    print(json.dumps({"signed_in": False, "needs_login": True, "then": SIGN_IN_BROWSER}))
+    sys.exit(1)
+  sys.exit(f"Browser sign-in failed: {outcome.get('error') or outcome.get('url')}")
 
 
 def show_status():
@@ -381,7 +525,7 @@ def learn_new_chats(people, conversations):
 
 
 def id_name(person):
-  """The readable part of a Skype-style id (8:live:midhun.mohan_7 -> midhun.mohan_7), for someone with no
+  """The readable part of a Skype-style id (8:live:jane.doe_7 -> jane.doe_7), for someone with no
   known name. Work ids are bare numbers, so they give none."""
   if not person or not person.startswith("8:") or person.startswith("8:orgid:"):
     return None
@@ -466,14 +610,46 @@ def bolden(escaped):
   return BOLD.sub(r"<b>\1</b>", escaped)
 
 
+MENTION = re.compile(r"@\[([^\]]+)\]")
+
+
+def tag(escaped, properties, chat_id=None):
+  """@[Full Name] becomes a real Teams mention that shows only the first name, as people write it.
+  The full name must match the people index exactly, because Teams needs the person's 8:... id.
+  @[Everyone] in a group chat becomes the Everyone mention that notifies every member."""
+  ids = {name: pid for pid, name in load_people()["names"].items()}
+  found = []
+  def wrap(match):
+    name = html.unescape(match.group(1))
+    if name.lower() == "everyone":
+      if not chat_id or is_one_on_one(chat_id):
+        sys.exit("@[Everyone] only works in a group chat; nothing was sent.")
+      found.append({"@type": "http://schema.skype.com/Mention", "itemid": str(len(found)),
+                    "mri": chat_id, "mentionType": "everyone", "displayName": "Everyone"})
+      return (f'<span itemscope="" itemtype="http://schema.skype.com/Mention" '
+              f'itemid="{len(found) - 1}">Everyone</span>')
+    if name not in ids:
+      sys.exit(f"No one named '{name}' in the people index; nothing was sent.")
+    shown = name.split()[0]
+    found.append({"@type": "http://schema.skype.com/Mention", "itemid": str(len(found)),
+                  "mri": ids[name], "mentionType": "person", "displayName": shown})
+    return (f'<span itemscope="" itemtype="http://schema.skype.com/Mention" '
+            f'itemid="{len(found) - 1}">{html.escape(shown)}</span>')
+  escaped = MENTION.sub(wrap, escaped)
+  if found:
+    properties["mentions"] = json.dumps(found)
+  return escaped
+
+
 def post(chat_id, text, properties=None):
   """Posts a message; returns its id."""
   if not readable(chat_id):
     sys.exit("Sending to this chat is not supported.")
   encoded = urllib.parse.quote(chat_id, safe="")
+  properties = dict(properties or {})
   # clientmessageid lets the server drop a duplicate if a send is retried.
   body = {
-    "content": linkify(bolden(html.escape(text))).replace("\n", "<br>"),
+    "content": tag(linkify(bolden(html.escape(text))), properties, chat_id).replace("\n", "<br>"),
     "messagetype": "RichText/Html",
     "contenttype": "text",
     "clientmessageid": str(random.randrange(10**18, 10**19)),
@@ -489,8 +665,9 @@ def edit(chat_id, message_id, text):
   if not readable(chat_id):
     sys.exit("Editing in this chat is not supported.")
   encoded = urllib.parse.quote(chat_id, safe="")
+  properties = {}
   body = {
-    "content": linkify(bolden(html.escape(text))).replace("\n", "<br>"),
+    "content": tag(linkify(bolden(html.escape(text))), properties, chat_id).replace("\n", "<br>"),
     "messagetype": "RichText/Html",
     "contenttype": "text",
   }
@@ -498,7 +675,9 @@ def edit(chat_id, message_id, text):
   page = msgapi(f"/users/ME/conversations/{encoded}/messages?pageSize=200&view=msnp24Equivalent")
   old = next((m for m in page.get("messages", []) if m.get("id") == str(message_id)), None)
   if old and old.get("properties", {}).get("files"):
-    body["properties"] = {"files": old["properties"]["files"]}
+    properties["files"] = old["properties"]["files"]
+  if properties:
+    body["properties"] = properties
   msgapi(f"/users/ME/conversations/{encoded}/messages/{message_id}", body, method="PUT")
   print(json.dumps({"id": message_id, "chat_id": chat_id, "content": text}))
 
@@ -556,6 +735,20 @@ def new_test_chat():
     sys.exit(f"Could not make the test chat (HTTP {error.code}).")
 
 
+def new_group(name, member_ids):
+  """Makes a named group chat with the user as admin and the given member ids (8:... form)."""
+  members = [{"id": my_id(), "role": "Admin"}] + [{"id": m, "role": "User"} for m in member_ids if m != my_id()]
+  body = {"members": members,
+          "properties": {"threadType": "chat", "fixedRoster": False, "uniquerosterthread": False, "topic": name}}
+  headers = chat_headers() | {"Content-Type": "application/json"}
+  request = urllib.request.Request(chat_url("/threads"), json.dumps(body).encode(), headers, method="POST")
+  try:
+    with urllib.request.urlopen(request, timeout=40) as response:
+      print(json.dumps({"name": name, "id": response.headers["Location"].rsplit("/", 1)[-1], "members": len(members)}))
+  except urllib.error.HTTPError as error:
+    sys.exit(f"Could not make the group (HTTP {error.code}): {error.read().decode()[:300]}")
+
+
 def onedrive(method, path, data, token, timeout=40):
   auth = f"Bearer {token}" if WORK else f"WLID1.1 t={token}"
   status, body = http(ONEDRIVE + path, data, {"Authorization": auth}, method=method, timeout=timeout)
@@ -606,10 +799,47 @@ def send_file(chat_id, path, text=""):
   print(json.dumps({"id": message_id, "chat_id": chat_id, "file": name, "url": share, "content": text}))
 
 
+def watch(chat_ids, every):
+  """Checks the recent-chats list every few seconds and prints one JSON line per new message from
+  someone else. Uses no AI: the agent only wakes when a line prints. The first check only records
+  where each chat is, so older messages never print."""
+  me = my_id().lower()
+  seen = {}
+  first = True
+  while True:
+    try:
+      data = msgapi("/users/ME/conversations?view=msnp24Equivalent&pageSize=50")
+    except SystemExit as error:
+      print(json.dumps({"check_failed": str(error)}), flush=True)
+      time.sleep(every * 3)
+      continue
+    people = None
+    for conv in data.get("conversations") or []:
+      chat_id, last = conv.get("id", ""), conv.get("lastMessage") or {}
+      if not readable(chat_id) or (chat_ids and chat_id not in chat_ids) or not last.get("id"):
+        continue
+      if seen.get(chat_id) == last["id"]:
+        continue
+      seen[chat_id] = last["id"]
+      sender = (last.get("from") or "").rsplit("/", 1)[-1]
+      if first or sender.lower() == me or last.get("messagetype") not in USER_MESSAGE_TYPES:
+        continue
+      people = people or load_people()
+      chat = (conv.get("threadProperties") or {}).get("topic") or people["names"].get(people["chats"].get(chat_id), "")
+      print(json.dumps({"chat_id": chat_id, "chat": chat, "author": last.get("imdisplayname") or "",
+                        "content": strip_html(last.get("content")), "timestamp": last_activity(conv)}), flush=True)
+    first = False
+    time.sleep(every)
+
+
 if __name__ == "__main__":
   cmd, args = sys.argv[1:2], sys.argv[2:]
-  if cmd == ["login"]:
-    login()
+  if cmd == ["login"] and len(args) <= 1:
+    login(*args)
+  elif cmd == ["login-browser"]:
+    browser_login()
+  elif cmd == ["renew"]:
+    renew()
   elif cmd == ["status"]:
     show_status()
   elif cmd == ["find"] and args:
@@ -639,7 +869,16 @@ if __name__ == "__main__":
     last()
   elif cmd == ["index"]:
     index()
+  elif cmd == ["new-group"] and len(args) >= 2:
+    new_group(args[0], args[1:])
   elif cmd == ["new-test-chat"]:
     new_test_chat()
+  elif cmd == ["watch"]:
+    every = 20
+    if "--every" in args:
+      at = args.index("--every")
+      every = max(10, int(args[at + 1]))
+      del args[at:at + 2]
+    watch(set(args), every)
   else:
     sys.exit(__doc__)
