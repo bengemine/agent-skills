@@ -4,7 +4,7 @@ The skill folder holds only instructions and scripts. Everything about one perso
 
 | File | What it holds | How it is made |
 |---|---|---|
-| `~/.config/teams-hands-free/config.json` (mode 600) | Settings: `email`, `draft_with`, `phrasings`, `test_chat`; under `work`: `email`, `name`, `test_chat` | Steps 1 and 3 |
+| `~/.config/teams-hands-free/config.json` (mode 600) | Settings: `email`, `draft_with`, `phrasings`, `test_chat`; under `work`: `email`, `name`, `test_chat`, `who` (a plain-English rule naming who belongs on the work account, or a file that says so) | Steps 1 and 3 |
 | `~/.config/teams-hands-free/credentials.json`, work: `work-credentials.json` | Login. Never print them. | Step 2 |
 | `~/.local/share/teams-hands-free/people.json`, work: `work-people.json` | People index (below) | Step 4, then `find` |
 | `~/.local/share/teams-hands-free/last-send.json` | Last chat sent to, on either account (`teams_chats.py last`) | Each send |

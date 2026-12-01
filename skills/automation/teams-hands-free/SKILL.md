@@ -9,7 +9,7 @@ Acts as the user on Microsoft Teams, on one of two accounts: **personal** (teams
 
 > **Warning: unofficial, use at your own risk.** This skill calls Microsoft's private Teams and OneDrive endpoints and signs in as Microsoft's own Teams apps. Microsoft does not document or support this. It may break at any time, and it may conflict with Microsoft's terms of use. Use it only with your own accounts. On a work account, the organization's IT rules also apply. Tell the user this once before the first sign-in on each account.
 
-Everything runs through one Python script, `${SKILL_DIR}/scripts/teams_chats.py` (below, `teams_chats.py`; `SKILL_DIR` is the folder holding this file). Nothing personal lives in this folder. The settings used below (`draft_with`, `phrasings`, `test_chat`, `work.name`) are in `~/.config/teams-hands-free/config.json`. [references/setup.md](references/setup.md) lists every per-user file and how each is made.
+Everything runs through one Python script, `${SKILL_DIR}/scripts/teams_chats.py` (below, `teams_chats.py`; `SKILL_DIR` is the folder holding this file). Nothing personal lives in this folder. The settings used below (`draft_with`, `phrasings`, `test_chat`, `work.name`, `work.who`) are in `~/.config/teams-hands-free/config.json`. [references/setup.md](references/setup.md) lists every per-user file and how each is made.
 
 **First use, or a new account:** if `config.json` is missing, a command says a setting is missing, the account has no people index file, or the user adds an account, then follow [references/setup.md](references/setup.md) for that account first.
 
@@ -17,14 +17,15 @@ Everything runs through one Python script, `${SKILL_DIR}/scripts/teams_chats.py`
 
 ## 1. Account
 
-Pick the account fresh for every message. A switch to work lasts one message; the next one is personal again unless a rule below says otherwise.
+Each person belongs to one account. Pick it fresh for every message, by who the message goes to, never by which account the last message used.
 
-1. If the user names the work account (work or office Teams, "the other Teams", or the `work.name` in settings), then use `--work`.
-2. If the message follows up the last one sent (same person or group, or "again", "also tell him"), then use that message's account. If the last send is not in this conversation, then run `teams_chats.py last`; it counts only when under 60 minutes old.
-3. Otherwise use personal.
-4. If `find` finds nobody on the chosen account, then run the same `find` on the other account. If the person is there, then offer that account in the draft.
+1. If the user names an account (work or office Teams, "the other Teams", the `work.name` in settings, or personal), then use it.
+2. If the reply answers a message someone sent, then use the account that message came in on.
+3. Otherwise look the person up as `work.who` in settings says. If they belong on work, then use `--work`; otherwise use personal. Names may differ in spacing or punctuation (`Jane AB` is `Jane A B`). For a group, use the account the group is on.
+4. If `work.who` does not place the person, then use personal, and say so in the draft.
+5. If `find` finds nobody on the chosen account, then run the same `find` on the other account. If the person is there, then offer that account in the draft.
 
-Done when you know the account for this one message.
+The test chat (`test_chat`, `work.test_chat`) is on both accounts; test on the account the real message will use. Done when you know the account for this one message.
 
 ## 2. Session
 
