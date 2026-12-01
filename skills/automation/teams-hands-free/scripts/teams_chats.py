@@ -19,7 +19,7 @@ named from messages the other person posted, there or in any other chat.
   teams_chats.py status                 signed in? renews the session token if it is close to expiry
   teams_chats.py find <name>            groups and people; newest first
   teams_chats.py history <chat-id> [--limit N]
-  teams_chats.py send <chat-id> <text>
+  teams_chats.py send <chat-id> <text> [--quote <message-id>]   --quote replies under a quote of that message
   teams_chats.py send-file <chat-id> <path> [--text <text>]
   teams_chats.py new-group <name> <member-id>...   named group chat; ids are the 8:... form from the people index
   teams_chats.py edit <chat-id> <message-id> <text>
@@ -641,15 +641,32 @@ def tag(escaped, properties, chat_id=None):
   return escaped
 
 
-def post(chat_id, text, properties=None):
-  """Posts a message; returns its id."""
+def quoted(chat_id, message_id):
+  """The quote box Teams puts above a reply: the quoted message's sender, time and text."""
+  encoded = urllib.parse.quote(chat_id, safe="")
+  page = msgapi(f"/users/ME/conversations/{encoded}/messages?pageSize=200&view=msnp24Equivalent")
+  msg = next((m for m in page.get("messages", []) if m.get("id") == str(message_id)), None)
+  if not msg:
+    sys.exit(f"No message {message_id} in this chat's last 200; nothing was sent.")
+  mri = (msg.get("from") or "").rsplit("/", 1)[-1]
+  name = html.escape(msg.get("imdisplayname") or "")
+  preview = html.escape(strip_html(msg.get("content")).replace("\n", " "))
+  return (f'<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="{message_id}">'
+          f'<strong itemprop="mri" itemid="{mri}">{name}</strong>'
+          f'<span itemprop="time" itemid="{message_id}"></span>'
+          f'<p itemprop="preview">{preview}</p></blockquote>')
+
+
+def post(chat_id, text, properties=None, quote=None):
+  """Posts a message, under a quote of message `quote` when given; returns its id."""
   if not readable(chat_id):
     sys.exit("Sending to this chat is not supported.")
   encoded = urllib.parse.quote(chat_id, safe="")
   properties = dict(properties or {})
   # clientmessageid lets the server drop a duplicate if a send is retried.
   body = {
-    "content": tag(linkify(bolden(html.escape(text))), properties, chat_id).replace("\n", "<br>"),
+    "content": (quoted(chat_id, quote) if quote else "")
+               + tag(linkify(bolden(html.escape(text))), properties, chat_id).replace("\n", "<br>"),
     "messagetype": "RichText/Html",
     "contenttype": "text",
     "clientmessageid": str(random.randrange(10**18, 10**19)),
@@ -676,6 +693,10 @@ def edit(chat_id, message_id, text):
   old = next((m for m in page.get("messages", []) if m.get("id") == str(message_id)), None)
   if old and old.get("properties", {}).get("files"):
     properties["files"] = old["properties"]["files"]
+  # The new text replaces the whole message, so keep a quote box the reply was sent under.
+  quote = re.match(r'\s*<blockquote[^>]*schema\.skype\.com/Reply.*?</blockquote>', (old or {}).get("content") or "", re.S)
+  if quote:
+    body["content"] = quote.group(0) + body["content"]
   if properties:
     body["properties"] = properties
   msgapi(f"/users/ME/conversations/{encoded}/messages/{message_id}", body, method="PUT")
@@ -695,8 +716,8 @@ def delete(chat_id, message_id):
   print(json.dumps({"deleted": message_id, "chat_id": chat_id}))
 
 
-def send(chat_id, text):
-  print(json.dumps({"id": post(chat_id, text), "chat_id": chat_id, "content": text}))
+def send(chat_id, text, quote=None):
+  print(json.dumps({"id": post(chat_id, text, quote=quote), "chat_id": chat_id, "content": text}))
 
 
 def remember(chat_id):
@@ -859,8 +880,8 @@ if __name__ == "__main__":
     edit(*args)
   elif cmd == ["delete"] and len(args) == 2:
     delete(*args)
-  elif cmd == ["send"] and len(args) == 2:
-    send(args[0], args[1])
+  elif cmd == ["send"] and (len(args) == 2 or (len(args) == 4 and args[2] == "--quote")):
+    send(args[0], args[1], args[3] if len(args) == 4 else None)
     remember(args[0])
   elif cmd == ["send-file"] and len(args) in (2, 4) and (len(args) == 2 or args[2] == "--text"):
     send_file(args[0], args[1], args[3] if len(args) == 4 else "")
