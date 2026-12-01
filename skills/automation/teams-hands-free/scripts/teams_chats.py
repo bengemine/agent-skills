@@ -586,19 +586,24 @@ def index():
                     "untitled_groups": len(people["groups"]), "unnamed_people": len(unnamed)}))
 
 
-URL = re.compile(r"https?://[^\s<]+")
+URL = re.compile(r"\[([^\]]+)\]\((https?://[^\s)<]+)\)|https?://[^\s<]+")
 
 
 def linkify(escaped):
   """Teams shows a URL as a link only when the sender wraps it in this anchor; the app does it while
-  typing, so a bare URL sent here stays plain text. Sentence punctuation after a URL stays outside."""
+  typing, so a bare URL sent here stays plain text. [text](url) shows the text as the link.
+  Sentence punctuation after a bare URL stays outside."""
+  def anchor(url, shown):
+    return (f'<a href="{url}" itemtype="http://schema.skype.com/HyperLink" rel="noreferrer noopener" '
+            f'title="{url}" target="_blank">{shown}</a>')
   def wrap(match):
+    if match.group(2):
+      return anchor(match.group(2), match.group(1))
     url = match.group(0)
     tail = ""
     while url[-1] in ".,;:!?)":
       url, tail = url[:-1], url[-1] + tail
-    return (f'<a href="{url}" itemtype="http://schema.skype.com/HyperLink" rel="noreferrer noopener" '
-            f'title="{url}" target="_blank">{url}</a>{tail}')
+    return anchor(url, url) + tail
   return URL.sub(wrap, escaped)
 
 
