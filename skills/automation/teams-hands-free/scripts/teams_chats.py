@@ -27,7 +27,7 @@ named from messages the other person posted, there or in any other chat.
   teams_chats.py last                   the last chat sent to, on either account
   teams_chats.py index                  builds or refreshes the people index from every chat (slow)
   teams_chats.py new-test-chat          makes a "test conv" group with only the user in it; prints its id
-  teams_chats.py watch [chat-id...] [--every N]   prints one line per new message from others; never sends
+  teams_chats.py watch [chat-id...] [--once] [--since CURSOR] [--every N] [--mine]   waits for new messages from others, live; never sends
 """
 import hashlib
 import html
@@ -825,39 +825,6 @@ def send_file(chat_id, path, text=""):
   print(json.dumps({"id": message_id, "chat_id": chat_id, "file": name, "url": share, "content": text}))
 
 
-def watch(chat_ids, every):
-  """Checks the recent-chats list every few seconds and prints one JSON line per new message from
-  someone else. Uses no AI: the agent only wakes when a line prints. The first check only records
-  where each chat is, so older messages never print."""
-  me = my_id().lower()
-  seen = {}
-  first = True
-  while True:
-    try:
-      data = msgapi("/users/ME/conversations?view=msnp24Equivalent&pageSize=50")
-    except SystemExit as error:
-      print(json.dumps({"check_failed": str(error)}), flush=True)
-      time.sleep(every * 3)
-      continue
-    people = None
-    for conv in data.get("conversations") or []:
-      chat_id, last = conv.get("id", ""), conv.get("lastMessage") or {}
-      if not readable(chat_id) or (chat_ids and chat_id not in chat_ids) or not last.get("id"):
-        continue
-      if seen.get(chat_id) == last["id"]:
-        continue
-      seen[chat_id] = last["id"]
-      sender = (last.get("from") or "").rsplit("/", 1)[-1]
-      if first or sender.lower() == me or last.get("messagetype") not in USER_MESSAGE_TYPES:
-        continue
-      people = people or load_people()
-      chat = (conv.get("threadProperties") or {}).get("topic") or people["names"].get(people["chats"].get(chat_id), "")
-      print(json.dumps({"chat_id": chat_id, "chat": chat, "author": last.get("imdisplayname") or "",
-                        "content": strip_html(last.get("content")), "timestamp": last_activity(conv)}), flush=True)
-    first = False
-    time.sleep(every)
-
-
 if __name__ == "__main__":
   cmd, args = sys.argv[1:2], sys.argv[2:]
   if cmd == ["login"] and len(args) <= 1:
@@ -900,11 +867,17 @@ if __name__ == "__main__":
   elif cmd == ["new-test-chat"]:
     new_test_chat()
   elif cmd == ["watch"]:
-    every = 20
-    if "--every" in args:
-      at = args.index("--every")
-      every = max(10, int(args[at + 1]))
-      del args[at:at + 2]
-    watch(set(args), every)
+    import live_watch
+    options = {"--every": "20", "--since": None}
+    for name in options:
+      if name in args:
+        at = args.index(name)
+        options[name] = args[at + 1]
+        del args[at:at + 2]
+    flags = {name: name in args for name in ("--once", "--mine")}
+    chats = [a for a in args if a not in flags]
+    if any(a.startswith("--") for a in chats):
+      sys.exit(__doc__)
+    live_watch.run(sys.modules[__name__], chats, max(10, int(options["--every"])), flags["--once"], options["--since"], flags["--mine"])
   else:
     sys.exit(__doc__)

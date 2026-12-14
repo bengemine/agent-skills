@@ -1,6 +1,6 @@
 ---
 name: teams-hands-free
-description: Microsoft Teams chat from the terminal — message, send a file to, ping, tell, reply to, or check what someone said, in a 1:1 or group chat, as the user on their personal Teams account (default) or their work Teams. Use whenever the user mentions Teams or asks to message a colleague or group there.
+description: Microsoft Teams chat from the terminal — message, send a file to, ping, tell, reply to, check what someone said, or watch for new messages, in a 1:1 or group chat, as the user on their personal Teams account (default) or their work Teams. Use whenever the user mentions Teams or asks to message a colleague or group there.
 ---
 
 # Teams hands-free
@@ -61,7 +61,7 @@ To get the real name of everyone in the open Teams desktop meeting, run `powersh
 
 To hold a live back-and-forth conversation with someone (keep replying until they wrap up), read [references/live-conversation.md](references/live-conversation.md) first.
 
-Only when the user asks you to watch Teams or certain chats for new messages, read [references/watch.md](references/watch.md) first.
+Only when the user asks you to watch all of Teams or certain chats and act when a message comes, read [references/watch.md](references/watch.md) first. Waiting uses no AI.
 
 ## Limits
 
