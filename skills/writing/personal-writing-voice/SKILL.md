@@ -35,9 +35,7 @@ The chat register (clipped lines, bullets, numbered items, a label and a colon) 
 1. **Lead with the answer, not the preamble.** The recipient is busy. State the status or answer in the first sentence, then add context. Never open with "I wanted to reach out to...", "Just following up on...", or "I hope this message finds you well." Nobody says these in real conversation.
 
 2. **Size the reply to the question.** One-line question gets one-line answer. Only expand when context or reasoning genuinely helps the reader. Padding is a tell.
-   **Match length to what the reader already knows.**
-   - If you are mid-conversation on the topic, then one short line is enough: the case number plus what to do. The user cut a multi-sentence draft in a live chat down to `23060 il comment id` (Manglish for "post a comment on 23060"), because the reader already knew the topic.
-   - If the topic is new to the reader, then carry the context they need to act.
+   Be context aware: leave out what the reader already knows, add what they don't, and keep it short whenever possible.
 
 3. **Be honest about what you don't know.** If you haven't looked at something, say so plainly, "I haven't really been looking into that area, so I hadn't explored this before." Then give what you can. Fake confidence is worse than admitted uncertainty. Never fix a vague sentence by inventing a fact, name, number, or date; specifics come from the user or the thread.
 
