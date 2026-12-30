@@ -17,7 +17,7 @@ The other person is waiting, so every second between their message and yours cou
 
 ## Loop
 
-1. Find the chat (`teams_chats.py find`).
+1. Find the chat (`teams_chats.py find`) and take one quick look at it before your first message (SKILL.md step 4, **Before you write**).
 2. `scripts/converse.py say <chat-id> "<text>"` sends your message, then waits. Its first output line confirms the send; the next is their new message(s) as JSON.
 3. Reply to everything they sent with `say` again, and repeat.
 4. `{"still_waiting": true}` means 9 minutes passed with no reply: run `scripts/converse.py wait <chat-id>` to keep waiting.
