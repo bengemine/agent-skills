@@ -29,6 +29,7 @@ named from messages the other person posted, there or in any other chat.
   teams_chats.py new-test-chat          makes a "test conv" group with only the user in it; prints its id
   teams_chats.py watch [chat-id...] [--once] [--since CURSOR] [--every N] [--mine]   waits for new messages from others, live; never sends
 """
+import gzip
 import hashlib
 import html
 import json
@@ -37,6 +38,7 @@ import base64
 import random
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -102,6 +104,10 @@ CHAT_FILES = "Microsoft Teams Chat Files"
 PERSONAL_CONTENT = "https://my.microsoftpersonalcontent.com/personal"
 MAX_FILE_MB = 100
 
+# Optional: a local reader that keeps a connection to Teams open and answers reads on this socket (Cortex runs one in its
+# Teams watch). Reads go through it when it answers and straight to Teams when it does not. Nothing is ever sent through it.
+READER = Path.home() / ".cache/teams-fast/read.sock"
+
 
 def http(url, data=None, headers=None, form=False, method=None, timeout=40):
   """Returns (status, parsed JSON body). data is raw bytes, or a dict sent as a form or as JSON."""
@@ -117,13 +123,15 @@ def http(url, data=None, headers=None, form=False, method=None, timeout=40):
     else:
       body = json.dumps(data).encode()
       headers["Content-Type"] = "application/json"
+  headers.setdefault("Accept-Encoding", "gzip")    # the full chat list is several MB without it
   request = urllib.request.Request(url, data=body, headers=headers, method=method or ("POST" if body is not None else "GET"))
+  plain = lambda reply: (gzip.decompress(reply.read()) if reply.headers.get("Content-Encoding") == "gzip" else reply.read()).decode()
   try:
     with urllib.request.urlopen(request, timeout=timeout) as response:
-      raw = response.read().decode()
+      raw = plain(response)
       return response.status, json.loads(raw) if raw else {}
   except urllib.error.HTTPError as error:
-    raw = error.read().decode()
+    raw = plain(error)
     try:
       return error.code, json.loads(raw) if raw else {}
     except ValueError:
@@ -376,7 +384,27 @@ def chat_url(path):
   return (json.loads(CREDS.read_text())["msgapi"] if WORK else MSGAPI) + path
 
 
+def ask_reader(question):
+  """The local reader's answer, or None when there is none."""
+  if not READER:
+    return None
+  try:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+      s.settimeout(1)
+      s.connect(str(READER))
+      s.settimeout(30)
+      s.sendall(json.dumps({**question, "work": WORK}).encode() + b"\n")
+      reply = json.loads(s.makefile("rb").readline())
+  except (OSError, ValueError):
+    return None
+  return None if reply.get("failed") else reply
+
+
 def msgapi(path, body=None, method=None):
+  if body is None and method is None:
+    reply = ask_reader({"op": "get", "path": path})
+    if reply and reply.get("status", 500) < 400:
+      return reply["data"]
   headers = chat_headers()
   status, data = http(chat_url(path), body, headers, method=method)
   if status >= 400:
@@ -538,6 +566,10 @@ def last_activity(conv):
 
 
 def find(query):
+  quick = ask_reader({"op": "names", "q": query})
+  if quick and quick.get("matches"):
+    print(json.dumps({"matches": quick["matches"]}, indent=1))
+    return
   words = query.lower().split()
   matches = lambda name: name and all(w in name.lower() for w in words)
   conversations = list(each_conversation())
